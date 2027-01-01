@@ -14,7 +14,7 @@ try() {
 }
 try "app tier on the internet"             tier/main.tf 'internal  *= !var.public' 'internal = false'
 try "servers judged by the machine alone"  tier/main.tf 'health_check_type  *= "ELB"' 'health_check_type = "EC2"'
-try "template sent without its values"     tier/main.tf 'base64encode(templatefile("${path.module}/start.sh.tftpl", {' 'base64encode(format("%s%.0s", file("${path.module}/start.sh.tftpl"), {'
+try "settings not filled in"                tier/start.sh.tftpl '^[$]{key}=[$]{value}' '$${key}=$${value}'
 try "database open to the internet"        database.tf  'publicly_accessible  *= false' 'publicly_accessible = true'
 try "no backups worth having"              database.tf  'var.keep_database_safe ? 14 : 1' '1'
 exit $missed
