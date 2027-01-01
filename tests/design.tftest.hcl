@@ -17,7 +17,7 @@ mock_provider "aws" {
   }
   mock_resource "aws_db_instance" {
     defaults = {
-      address            = "mock.rds.amazonaws.com"
+      address = "mock.rds.amazonaws.com"
       master_user_secret = [{
         secret_arn    = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:mock"
         secret_status = "active"
