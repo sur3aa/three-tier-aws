@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+dnf install -y docker
+systemctl enable --now docker
+
+umask 077
+cat > /etc/app.env <<'SETTINGS'
+%{ for key, value in settings ~}
+${key}=${value}
+%{ endfor ~}
+SETTINGS
+
+%{ if secret_arn != "" ~}
+# Read when the server starts, so the password isn't in this script, which anyone with EC2 read access can see.
+secret=$(aws secretsmanager get-secret-value --secret-id '${secret_arn}' --query SecretString --output text)
+python3 - "$secret" >> /etc/app.env <<'PYTHON'
+import json, sys
+secret = json.loads(sys.argv[1])
+print(f"DB_USER={secret['username']}\nDB_PASSWORD={secret['password']}")
+PYTHON
+%{ endif ~}
+
+docker run -d --name app --restart unless-stopped --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --env-file /etc/app.env -p ${port}:${port} '${image}'

@@ -1,0 +1,108 @@
+# A pretend AWS: no account, no cost. Each test is named after a mistake it stops.
+mock_provider "aws" {
+  mock_resource "aws_lb" {
+    defaults = {
+      arn      = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:loadbalancer/app/mock/1"
+      dns_name = "mock.elb.amazonaws.com"
+    }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:targetgroup/mock/1" }
+  }
+  mock_resource "aws_iam_instance_profile" {
+    defaults = { arn = "arn:aws:iam::123456789012:instance-profile/mock" }
+  }
+  mock_resource "aws_launch_template" {
+    defaults = { id = "lt-0123456789abcdef0", latest_version = 1 }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = {
+      address            = "mock.rds.amazonaws.com"
+      master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:mock" }]
+    }
+  }
+}
+
+variables {
+  certificate_arn = "arn:aws:acm:ap-southeast-2:123456789012:certificate/mock"
+  web_image       = "example/web:1.0.0"
+  app_image       = "example/app:1.0.0"
+}
+
+run "the_app_tier_is_not_on_the_internet" {
+  command = apply
+  assert {
+    condition     = module.app.is_internal && !module.web.is_internal
+    error_message = "Only the web tier may have a public load balancer."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.web_to_app.cidr_ipv4 == null && aws_vpc_security_group_ingress_rule.web_to_app.referenced_security_group_id == module.web.server_security_group
+    error_message = "The app tier must accept traffic from the web servers only."
+  }
+}
+
+run "the_database_is_shared_and_private" {
+  command = apply
+  assert {
+    condition     = !aws_db_instance.main.publicly_accessible && aws_db_instance.main.storage_encrypted
+    error_message = "The database must be private and encrypted."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.app_to_database.referenced_security_group_id == module.app.server_security_group
+    error_message = "Only the app servers may reach the database."
+  }
+  assert {
+    condition     = aws_db_instance.main.multi_az && aws_db_instance.main.deletion_protection && aws_db_instance.main.backup_retention_period >= 7
+    error_message = "By default the database must survive a zone, a slip and a bad week."
+  }
+}
+
+run "settings_reach_the_servers" {
+  command = apply
+  assert {
+    condition     = strcontains(base64decode(module.app.user_data), "DB_HOST=mock.rds.amazonaws.com")
+    error_message = "The app servers must be told where the database is."
+  }
+  assert {
+    condition     = strcontains(base64decode(module.web.user_data), "APP_URL=http://mock.elb.amazonaws.com")
+    error_message = "The web servers must be told where the app is."
+  }
+  assert {
+    condition     = !strcontains(base64decode(module.app.user_data), "$${") && !strcontains(base64decode(module.web.user_data), "%%{")
+    error_message = "A template was sent without being filled in."
+  }
+}
+
+run "no_password_in_the_start_script" {
+  command = apply
+  assert {
+    condition     = aws_db_instance.main.manage_master_user_password && aws_db_instance.main.password == null
+    error_message = "AWS must make and keep the password."
+  }
+}
+
+run "a_broken_app_is_replaced" {
+  command = apply
+  assert {
+    condition     = module.app.health_check_type == "ELB" && module.web.health_check_type == "ELB"
+    error_message = "Servers must be judged by whether the app answers."
+  }
+}
+
+run "one_zone_is_refused" {
+  command = plan
+  variables { zones = ["ap-southeast-2a", "ap-southeast-2a"] }
+  expect_failures = [var.zones]
+}
+
+run "latest_is_refused" {
+  command = plan
+  variables { app_image = "example/app:latest" }
+  expect_failures = [var.app_image]
+}
+
+run "an_image_without_a_version_is_refused" {
+  command = plan
+  variables { web_image = "registry.example.com:5000/web" }
+  expect_failures = [var.web_image]
+}
