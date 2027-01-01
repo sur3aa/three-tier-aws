@@ -1,5 +1,5 @@
 #!/bin/bash
-# Puts the old mistakes back one at a time. The tests must fail each time.
+# Makes five mistakes on purpose, one at a time. The tests must fail each time.
 set -u
 missed=0
 try() {

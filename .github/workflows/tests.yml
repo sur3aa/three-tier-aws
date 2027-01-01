@@ -15,5 +15,5 @@ jobs:
       - run: tofu init -backend=false
       - run: tofu validate
       - run: tofu test
-      - name: Put the old mistakes back, one at a time
+      - name: Make mistakes on purpose, one at a time
         run: bash tests/break-it.sh

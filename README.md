@@ -41,7 +41,7 @@ $ tofu test
 $ bash tests/break-it.sh
 ```
 
-The last one puts five old mistakes back, one at a time, and checks that the tests notice each of them.
+The last one makes five mistakes on purpose, one at a time, and checks that the tests notice each of them. Three of them were in my first attempt.
 
 To build it for real you need an AWS account, a certificate, a bucket for the state and two containers that answer `/health` on port 8080:
 
