@@ -85,6 +85,18 @@ run "no_password_in_the_start_script" {
   }
 }
 
+run "servers_read_one_secret_and_nothing_else" {
+  command = apply
+  assert {
+    condition     = !anytrue([for policy in concat(module.web.server_policies, module.app.server_policies) : can(regex("ssm:(Get|\\*)|:\\*\"|\"\\*\"[],]", replace(policy, "\"Resource\":\"*\"", "")))])
+    error_message = "The servers may open a session, and not read parameters or do everything."
+  }
+  assert {
+    condition     = !anytrue([for policy in module.web.server_policies : strcontains(policy, "secretsmanager")])
+    error_message = "The web servers have no business with the database password."
+  }
+}
+
 run "a_broken_app_is_replaced" {
   command = apply
   assert {

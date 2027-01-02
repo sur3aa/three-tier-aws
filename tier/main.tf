@@ -92,9 +92,25 @@ resource "aws_iam_role" "servers" {
   })
 }
 
-resource "aws_iam_role_policy_attachment" "session_manager" {
-  role       = aws_iam_role.servers.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+# Only what Session Manager needs. The ready-made AmazonSSMManagedInstanceCore can also read every parameter in the account.
+resource "aws_iam_role_policy" "session_manager" {
+  name = "session-manager"
+  role = aws_iam_role.servers.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Resource = "*"
+      Action = [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel",
+      ]
+    }]
+  })
 }
 
 resource "aws_iam_role_policy" "secret" {
@@ -188,6 +204,15 @@ resource "aws_autoscaling_group" "main" {
     value               = var.name
     propagate_at_launch = true
   }
+
+  # A server needs all of these in its first minute, and nothing above mentions them.
+  depends_on = [
+    aws_iam_role_policy.secret,
+    aws_iam_role_policy.session_manager,
+    aws_lb_listener.main,
+    aws_vpc_security_group_egress_rule.servers_https,
+    aws_vpc_security_group_ingress_rule.servers_from_lb,
+  ]
 }
 
 resource "aws_autoscaling_policy" "cpu" {
