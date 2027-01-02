@@ -4,8 +4,8 @@ variable "name" {
   default     = "shop"
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{1,14}$", var.name))
-    error_message = "Use 2 to 15 lowercase letters, numbers or hyphens. AWS limits load balancer names to 32."
+    condition     = length(var.name) >= 2 && length(var.name) <= 15 && can(regex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", var.name)) && !startswith(var.name, "internal-")
+    error_message = "Use 2 to 15 lowercase letters, numbers and single hyphens, starting with a letter and not with internal-. AWS refuses the rest, some of it only halfway through."
   }
 }
 
@@ -20,8 +20,13 @@ variable "zones" {
   default     = ["ap-southeast-2a", "ap-southeast-2b"]
 
   validation {
-    condition     = length(distinct(var.zones)) >= 2
-    error_message = "Give at least two different zones."
+    condition     = length(var.zones) >= 2 && length(distinct(var.zones)) == length(var.zones)
+    error_message = "Give at least two zones, each of them once."
+  }
+
+  validation {
+    condition     = alltrue([for zone in var.zones : can(regex("^${var.region}[a-f]$", zone))])
+    error_message = "Every zone must be in the region, such as ap-southeast-2a."
   }
 }
 
@@ -30,7 +35,7 @@ variable "certificate_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws:acm:", var.certificate_arn))
+    condition     = startswith(var.certificate_arn, "arn:aws:acm:${var.region}:")
     error_message = "Give the ARN of an ACM certificate in the same region."
   }
 }
@@ -56,8 +61,14 @@ variable "app_image" {
 }
 
 variable "instance_type" {
-  type    = string
-  default = "t3.micro"
+  description = "Intel or AMD. The server image is x86, so Graviton types such as t4g can't start it."
+  type        = string
+  default     = "t3.micro"
+
+  validation {
+    condition     = !can(regex("^(a1|[a-z]+[0-9]+g[a-z]*)[.]", var.instance_type))
+    error_message = "That type has an Arm processor and the server image is x86. Use one such as t3.micro."
+  }
 }
 
 variable "keep_database_safe" {

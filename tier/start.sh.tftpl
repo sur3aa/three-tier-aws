@@ -3,23 +3,72 @@ set -euo pipefail
 dnf install -y docker
 systemctl enable --now docker
 
+(
 umask 077
-cat > /etc/app.env <<'SETTINGS'
+cat > /etc/app.settings <<'SETTINGS'
 %{ for key, value in settings ~}
 ${key}=${value}
 %{ endfor ~}
 SETTINGS
+)
 
+cat > /usr/local/bin/start-app <<'SCRIPT'
+#!/bin/bash
+# Starts the container if it isn't there, and starts it again when AWS has changed the password.
+set -euo pipefail
+umask 077
+
+cp /etc/app.settings /etc/app.env.new
 %{ if secret_arn != "" ~}
-# Read when the server starts, so the password isn't in this script, which anyone with EC2 read access can see.
-secret=$(aws secretsmanager get-secret-value --secret-id '${secret_arn}' --query SecretString --output text)
-python3 - "$secret" >> /etc/app.env <<'PYTHON'
+# The password is fetched here, so it isn't in the server's start script, which anyone with EC2 read access can see.
+# If AWS doesn't answer, this stops here and the app keeps running as it was.
+aws secretsmanager get-secret-value --secret-id '${secret_arn}' --query SecretString --output text | python3 -c '
 import json, sys
-secret = json.loads(sys.argv[1])
-print(f"DB_USER={secret['username']}\nDB_PASSWORD={secret['password']}")
-PYTHON
+secret = json.load(sys.stdin)
+print("DB_USER=" + secret["username"])
+print("DB_PASSWORD=" + secret["password"])
+' >> /etc/app.env.new
 %{ endif ~}
 
+if [ "$(cat /etc/app.env.new)" = "$(cat /etc/app.env 2> /dev/null)" ] && docker inspect app > /dev/null 2>&1; then
+  rm /etc/app.env.new
+  exit 0
+fi
+
+docker rm -f app > /dev/null 2>&1 || true
 docker run -d --name app --restart unless-stopped --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges \
-  --env-file /etc/app.env -p ${port}:${port} '${image}'
+  --env-file /etc/app.env.new -p ${port}:${port} '${image}'
+mv /etc/app.env.new /etc/app.env
+SCRIPT
+chmod 755 /usr/local/bin/start-app
+
+cat > /etc/systemd/system/app.service <<'UNIT'
+[Unit]
+Description=Keep the app running with the current password
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/start-app
+UNIT
+
+cat > /etc/systemd/system/app.timer <<'UNIT'
+[Unit]
+Description=Check the app every minute
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+# So the servers don't all restart their app in the same second.
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now app.timer
+# Through systemd, so this and the timer never run it at the same time.
+systemctl start app.service

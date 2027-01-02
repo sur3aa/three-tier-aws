@@ -85,6 +85,18 @@ run "no_password_in_the_start_script" {
   }
 }
 
+run "servers_read_one_secret_and_nothing_else" {
+  command = apply
+  assert {
+    condition     = !anytrue([for policy in concat(module.web.server_policies, module.app.server_policies) : can(regex("ssm:(Get|\\*)|:\\*\"|\"\\*\"[],]", replace(policy, "\"Resource\":\"*\"", "")))])
+    error_message = "The servers may open a session, and not read parameters or do everything."
+  }
+  assert {
+    condition     = !anytrue([for policy in module.web.server_policies : strcontains(policy, "secretsmanager")])
+    error_message = "The web servers have no business with the database password."
+  }
+}
+
 run "a_broken_app_is_replaced" {
   command = apply
   assert {
@@ -109,4 +121,51 @@ run "an_image_without_a_version_is_refused" {
   command = plan
   variables { web_image = "registry.example.com:5000/web" }
   expect_failures = [var.web_image]
+}
+
+# ---------- things AWS would refuse halfway through ----------
+
+run "the_same_zone_twice_is_refused" {
+  command = plan
+  variables { zones = ["ap-southeast-2a", "ap-southeast-2a", "ap-southeast-2b"] }
+  expect_failures = [var.zones]
+}
+
+run "zones_from_another_region_are_refused" {
+  command = plan
+  variables { zones = ["us-east-1a", "us-east-1b"] }
+  expect_failures = [var.zones]
+}
+
+run "a_certificate_from_another_region_is_refused" {
+  command = plan
+  variables { certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/mock" }
+  expect_failures = [var.certificate_arn]
+}
+
+run "a_name_with_two_hyphens_in_a_row_is_refused" {
+  command = plan
+  variables { name = "my--shop" }
+  expect_failures = [var.name]
+}
+
+run "a_name_that_ends_with_a_hyphen_is_refused" {
+  command = plan
+  variables { name = "shop-" }
+  expect_failures = [var.name]
+}
+
+run "a_server_type_the_image_cannot_start_on_is_refused" {
+  command = plan
+  variables { instance_type = "t4g.micro" }
+  expect_failures = [var.instance_type]
+}
+
+run "the_order_of_the_zones_does_not_move_any_subnet" {
+  command = plan
+  variables { zones = ["ap-southeast-2c", "ap-southeast-2a"] }
+  assert {
+    condition     = aws_subnet.database["ap-southeast-2a"].cidr_block == "10.30.20.0/24" && aws_subnet.database["ap-southeast-2c"].cidr_block == "10.30.22.0/24"
+    error_message = "A zone must keep its addresses, or adding one would rebuild the database's network."
+  }
 }

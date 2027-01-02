@@ -1,5 +1,10 @@
 locals {
-  zones = { for i, zone in var.zones : zone => i }
+  # Each zone's number comes from its own letter, so adding one later doesn't move the others.
+  zones = { for zone in toset(var.zones) : zone => index(["a", "b", "c", "d", "e", "f"], substr(zone, -1, 1)) }
+
+  # Taken from the routes and not from the subnets, so nothing starts in a subnet before it has a way out.
+  public_subnets  = [for a in aws_route_table_association.public : a.subnet_id]
+  private_subnets = [for a in aws_route_table_association.private : a.subnet_id]
 }
 
 resource "aws_vpc" "main" {
@@ -62,7 +67,7 @@ resource "aws_eip" "nat" {
 # One NAT gateway, to save money. See docs/decisions.md for what happens when its zone fails.
 resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[var.zones[0]].id
+  subnet_id     = aws_subnet.public[sort(var.zones)[0]].id
   depends_on    = [aws_internet_gateway.main]
 }
 

@@ -6,8 +6,8 @@ module "web" {
   vpc_id          = aws_vpc.main.id
   public          = true
   certificate_arn = var.certificate_arn
-  lb_subnets      = [for s in aws_subnet.public : s.id]
-  server_subnets  = [for s in aws_subnet.private : s.id]
+  lb_subnets      = local.public_subnets
+  server_subnets  = local.private_subnets
   instance_type   = var.instance_type
   image           = var.web_image
   settings        = { APP_URL = "http://${module.app.address}" }
@@ -18,8 +18,8 @@ module "app" {
   name           = "${var.name}-app"
   vpc_id         = aws_vpc.main.id
   public         = false
-  lb_subnets     = [for s in aws_subnet.private : s.id]
-  server_subnets = [for s in aws_subnet.private : s.id]
+  lb_subnets     = local.private_subnets
+  server_subnets = local.private_subnets
   instance_type  = var.instance_type
   image          = var.app_image
   secret_arn     = aws_db_instance.main.master_user_secret[0].secret_arn

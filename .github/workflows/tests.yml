@@ -14,6 +14,13 @@ jobs:
       - run: tofu fmt -check -diff -recursive
       - run: tofu init -backend=false
       - run: tofu validate
-      - run: tofu test
+      - name: The design, on a pretend AWS
+        run: tofu test
+      - name: The order things are made in
+        if: ${{ !cancelled() }}
+        run: python3 tests/order.py
+      - name: The servers' start script
+        if: ${{ !cancelled() }}
+        run: bash tests/start.sh
       - name: Make mistakes on purpose, one at a time
         run: bash tests/break-it.sh
