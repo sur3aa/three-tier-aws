@@ -43,7 +43,7 @@ try "the timer is never switched on"          tier/start.sh.tftpl '^systemctl en
 try "a new password is ignored"               tier/start.sh.tftpl '\[ "$(cat /etc/app.env.new)" = "$(cat /etc/app.env 2> /dev/null)" \] \&\&' ''
 try "the app restarts every minute"           tier/start.sh.tftpl '^if \[ .*then$' 'if false; then'
 try "the old container is in the way"         tier/start.sh.tftpl '^docker rm .*' ''
-try "AWS not answering stops the app"         tier/start.sh.tftpl '^exec 9>' 'docker rm -f app; exec 9>'
+try "AWS not answering stops the app"         tier/start.sh.tftpl '^cp /etc/app.settings' 'docker rm -f app; cp /etc/app.settings'
 try "anyone on the server can read it"        tier/start.sh.tftpl '^umask 077' 'umask 022'
 try "systemd can't read the timer"            tier/start.sh.tftpl 'OnCalendar=minutely' 'OnCalendar=every minute'
 echo "$total mistakes made"

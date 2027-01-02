@@ -17,8 +17,6 @@ cat > /usr/local/bin/start-app <<'SCRIPT'
 # Starts the container if it isn't there, and starts it again when AWS has changed the password.
 set -euo pipefail
 umask 077
-exec 9> /run/start-app.lock
-flock 9
 
 cp /etc/app.settings /etc/app.env.new
 %{ if secret_arn != "" ~}
@@ -72,4 +70,5 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now app.timer
-/usr/local/bin/start-app
+# Through systemd, so this and the timer never run it at the same time.
+systemctl start app.service

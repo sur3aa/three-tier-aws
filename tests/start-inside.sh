@@ -24,7 +24,11 @@ echo "$*" >> /state/aws_calls
 printf '{"username":"app_admin","password":"%s"}\n' "$(cat /state/password)"
 F
 printf '#!/bin/bash\nexit 0\n' > /fake/dnf
-printf '#!/bin/bash\necho "$*" >> /state/systemctl\n' > /fake/systemctl
+cat > /fake/systemctl <<'F'
+#!/bin/bash
+echo "$*" >> /state/systemctl
+if [ "$*" = "start app.service" ]; then $(sed -n 's/^ExecStart=//p' /etc/systemd/system/app.service); fi
+F
 chmod +x /fake/*
 
 check() { if eval "$2"; then echo "ok    $tier: $1"; else echo "WRONG $tier: $1"; wrong=1; fi; }
