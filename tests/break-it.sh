@@ -24,8 +24,7 @@ try "settings not filled in"                  tier/start.sh.tftpl '^[$]{key}=[$]
 try "database open to the internet"           database.tf 'publicly_accessible  *= false' 'publicly_accessible = true'
 try "no backups worth having"                 database.tf 'var.keep_database_safe ? 14 : 1' '1'
 
-try "web servers start before the way out"    main.tf 'server_subnets  = local.private_subnets' 'server_subnets = [for s in aws_subnet.private : s.id]'
-try "app servers start before the way out"    main.tf 'server_subnets = local.private_subnets' 'server_subnets = [for s in aws_subnet.private : s.id]'
+try "servers start before the way out"        network.tf 'a in aws_route_table_association.private : a.subnet_id' 's in aws_subnet.private : s.id'
 try "load balancer before the internet"       main.tf 'lb_subnets      = local.public_subnets' 'lb_subnets = [for s in aws_subnet.public : s.id]'
 try "servers start before they may read"      tier/main.tf '^    aws_iam_role_policy.secret,' ''
 try "servers start before the firewall rule"  tier/main.tf '^    aws_vpc_security_group_egress_rule.servers_https,' ''

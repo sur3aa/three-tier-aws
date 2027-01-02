@@ -40,7 +40,7 @@ $ tofu init -backend=false
 $ tofu test                 # the design, on a pretend AWS
 $ python3 tests/order.py    # is everything there before a server needs it?
 $ bash tests/start.sh       # the real start script, in an Amazon Linux container
-$ bash tests/break-it.sh    # makes 25 mistakes on purpose
+$ bash tests/break-it.sh    # makes 24 mistakes on purpose
 ```
 
 The last one makes one mistake at a time and checks that the tests notice it. `start.sh` needs Docker on Linux.

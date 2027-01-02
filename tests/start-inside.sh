@@ -40,7 +40,7 @@ echo 'first$1%wo#rd' > /state/password
 bash "/test/$tier.sh" > /state/out 2>&1 || cat /state/out
 check "the container starts" "starts 1"
 check "it gets its settings" "grep -qx DB_HOST=db.internal /state/env"
-check "nobody else on the server can read them" "[ -z \"\$(find /etc -name 'app*' -type f -perm /044 ! -path '*systemd*')\" ]"
+check "nobody else on the server can read them" "[ \"\$(stat -c %a /etc/app.settings /etc/app.env | sort -u)\" = 600 ]"
 
 if [ "$tier" = web ]; then
   check "no password is asked for" "[ ! -e /state/aws_calls ]"
